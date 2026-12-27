@@ -67,7 +67,8 @@ public static partial class XmlParser
                 // text node
                 var end10 = xml.IndexOf("<", i);
                 string text = end10 < 0 ? xml.SliceRange(i) : xml.SliceRange(i, end10);
-                if (stack.Count != 0 && (!string.IsNullOrEmpty(text.Trim())))
+                if (stack.Count != 0 && (!string.IsNullOrEmpty(text.Trim()) ||
+                    stack[^1].Attrs.GetValueOrDefault("xml:space") == "preserve" || LocalName(stack[^1].Tag) == "v"))
                 {
                     var top = stack.At(stack.Count - 1);
                     top.Text = (top.Text ?? "") + DecodeEntities(text);

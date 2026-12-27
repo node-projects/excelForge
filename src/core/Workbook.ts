@@ -1,5 +1,5 @@
 import type {
-  WorkbookProperties, NamedRange, WorksheetOptions, Image, CellImage, Comment, PivotTable,
+  Cell, WorkbookProperties, NamedRange, WorksheetOptions, Image, CellImage, Comment, PivotTable,
   Connection, PowerQuery, ConnectionType, CalcSettings, OleObject,
   Theme, ExternalLink, CustomPivotStyle, LocaleSettings, PivotSlicer,
 } from '../core/types.js';
@@ -258,7 +258,7 @@ export class Workbook {
     // Copy cell data
     const cells = src.readAllCells();
     for (const { row, col, cell } of cells) {
-      const target = ws.getCell(row, col);
+      const target: Cell = {};
       if (cell.value != null) target.value = cell.value;
       if (cell.formula) target.formula = cell.formula;
       if (cell.arrayFormula) target.arrayFormula = cell.arrayFormula;
@@ -266,6 +266,13 @@ export class Workbook {
       if (cell.style) target.style = { ...cell.style };
       if (cell.comment) target.comment = { ...cell.comment };
       if (cell.hyperlink) target.hyperlink = { ...cell.hyperlink };
+      if (cell.calculateCell) target.calculateCell = true;
+      if (cell.alwaysCalculateArray) target.alwaysCalculateArray = true;
+      if (cell.arrayFormulaRef) target.arrayFormulaRef = cell.arrayFormulaRef;
+      if (cell._sharedIdx !== undefined) target._sharedIdx = cell._sharedIdx;
+      if (cell._sharedRef) target._sharedRef = cell._sharedRef;
+      if (cell._dynamic) target._dynamic = true;
+      ws.setCell(row, col, target);
     }
     // Copy merges
     for (const m of src.getMerges()) {

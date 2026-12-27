@@ -490,43 +490,45 @@ public static partial class WorkbookReader
     internal static List<SharedStringEntry> ParseSharedStrings(string xml)
     {
         var root = XmlParser.ParseXml(xml);
-        return XmlParser.Children(root, "si").Select((si) =>
-        {
-            // Simple string (no rich text runs)
-            var t = XmlParser.Child(si, "t");
-            var runs = XmlParser.Children(si, "r");
-            if (t != null && runs.Count == 0)
-                return new SharedStringEntry
-                {
-                    Text = t.Text ?? ""
-                };
-            // Rich text — parse each run with font info
-            List<RichTextRun> richRuns = runs.Select((r) =>
-            {
-                var runText = XmlParser.Child(r, "t")?.Text ?? "";
-                var rPr = XmlParser.Child(r, "rPr");
-                RichTextRun run = new RichTextRun
-                {
-                    Text = runText
-                };
-                if (rPr != null)
-                    run.Font = ParseFont(rPr);
-                return run;
-            }).ToList();
-            var plainText = richRuns.Select((r) => r.Text).JoinText("");
-            // Only set richText if runs have formatting; otherwise just return plain text
-            var hasFormatting = richRuns.Any((r) => r.Font != null && r.Font != new Font());
-            if (hasFormatting)
-                return new SharedStringEntry
-                {
-                    Text = plainText,
-                    RichText = richRuns
-                };
+        return XmlParser.Children(root, "si").Select(ParseStringEntry).ToList();
+    }
+
+    internal static SharedStringEntry ParseStringEntry(XmlNode si)
+    {
+        // Simple string (no rich text runs)
+        var t = XmlParser.Child(si, "t");
+        var runs = XmlParser.Children(si, "r");
+        if (t != null && runs.Count == 0)
             return new SharedStringEntry
             {
-                Text = plainText
+                Text = t.Text ?? ""
             };
+        // Rich text — parse each run with font info
+        List<RichTextRun> richRuns = runs.Select((r) =>
+        {
+            var runText = XmlParser.Child(r, "t")?.Text ?? "";
+            var rPr = XmlParser.Child(r, "rPr");
+            RichTextRun run = new RichTextRun
+            {
+                Text = runText
+            };
+            if (rPr != null)
+                run.Font = ParseFont(rPr);
+            return run;
         }).ToList();
+        var plainText = richRuns.Select((r) => r.Text).JoinText("");
+        // Only set richText if runs have formatting; otherwise just return plain text
+        var hasFormatting = richRuns.Any((r) => r.Font != null && r.Font != new Font());
+        if (hasFormatting)
+            return new SharedStringEntry
+            {
+                Text = plainText,
+                RichText = richRuns
+            };
+        return new SharedStringEntry
+        {
+            Text = plainText
+        };
     }
 }
 
@@ -846,18 +848,35 @@ public static partial class WorkbookReader
 
                 if (fNode != null)
                 {
+                    cell.CalculateCell = fNode.Attrs.GetValueOrDefault("ca") is "1" or "true";
+                    cell.AlwaysCalculateArray = fNode.Attrs.GetValueOrDefault("aca") is "1" or "true";
                     if (fNode.Attrs.GetValueOrDefault("t") == "array")
                     {
                         cell.ArrayFormula = fNode.Text ?? "";
+                        cell.ArrayFormulaRef = fNode.Attrs.GetValueOrDefault("ref");
                     }
                     else
                     {
                         cell.Formula = fNode.Text ?? "";
+                        var si = fNode.Attrs.GetValueOrDefault("si");
+                        if (fNode.Attrs.GetValueOrDefault("t") == "shared" &&
+                            uint.TryParse(si, System.Globalization.NumberStyles.None, null, out var index))
+                        {
+                            cell._sharedIdx = index;
+                            cell._sharedRef = fNode.Attrs.GetValueOrDefault("ref");
+                        }
                     }
                 }
 
                 // Formula cells can also contain a cached result; read both independently.
-                if (vNode != null)
+                var inline = t == "inlineStr" ? XmlParser.Child(cNode, "is") : null;
+                if (inline != null)
+                {
+                    var entry = ParseStringEntry(inline);
+                    cell.Value = entry.Text;
+                    cell.RichText = entry.RichText;
+                }
+                else if (vNode != null)
                 {
                     var raw = vNode.Text ?? "";
                     switch (t)
@@ -889,8 +908,7 @@ public static partial class WorkbookReader
                         case "str":
                         case "inlineStr":
                             {
-                                var @is = XmlParser.Child(cNode, "is");
-                                cell.Value = @is != null ? XmlParser.Child(@is, "t")?.Text ?? raw : raw;
+                                cell.Value = raw;
                                 break;
                             }
 
@@ -902,6 +920,8 @@ public static partial class WorkbookReader
 
                         default:
                             {
+                                if (fNode != null && string.IsNullOrWhiteSpace(raw))
+                                    break;
                                 var n = ParseFloat(raw);
                                 cell.Value = double.IsNaN(n) ? raw : n;
                                 break;

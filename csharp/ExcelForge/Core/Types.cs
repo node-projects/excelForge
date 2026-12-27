@@ -247,6 +247,9 @@ public record Cell
     public CellValue Value { get; set; }
     public string Formula { get; set; }
     public string ArrayFormula { get; set; }
+    public string ArrayFormulaRef { get; set; }
+    public bool CalculateCell { get; set; }
+    public bool AlwaysCalculateArray { get; set; }
     public List<RichTextRun> RichText { get; set; }
     public CellStyle Style { get; set; }
     public Comment Comment { get; set; }
@@ -254,7 +257,7 @@ public record Cell
     /* Data validation rule on this cell */
     public DataValidation Validation { get; set; }
 
-    internal int? _sharedIdx;
+    internal long? _sharedIdx;
     internal string _sharedRef;
     internal bool _dynamic;
 }

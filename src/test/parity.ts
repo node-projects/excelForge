@@ -30,6 +30,7 @@ ws.addChart({ type: 'column', title: 'Preise', series: [{ values: 'Sales!$B$2:$B
 wb.addSheet('Details').writeRow(1, 1, [true, false, timestamp, 1e-7]).mergeByRef('A2:C2');
 
 const files = new Map<string, Uint8Array>();
+files.set('formula-roundtrip.xlsx', (await import('./formula_cached_values.js')).rebuilt);
 const data = Uint8Array.from({ length: 140000 }, (_, i) => (i * 13 + (i >> 5)) & 255);
 for (const level of [0, 1, 6, 9]) {
   wb.compressionLevel = level;
@@ -65,6 +66,10 @@ const fixture = await Workbook.fromFile('src/test/Book 2.xlsx');
 fixture.outputTimestamp = timestamp;
 fixture.getSheetByIndex(0)!.setValue(999, 1, 'changed').markDirty();
 files.set('fixture.xlsx', await fixture.build());
+const formulas = await Workbook.fromFile('src/test/Book 3.xlsx');
+formulas.outputTimestamp = timestamp;
+formulas.getSheetByIndex(0)!.markDirty();
+files.set('formulas.xlsx', await formulas.build());
 const copy = await Workbook.fromBytes(files.get('level6.xlsx')!);
 copy.outputTimestamp = timestamp;
 copy.getSheet('Sales')!.setValue(2, 2, 99).markDirty();

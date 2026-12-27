@@ -56,7 +56,8 @@ export function parseXml(xml: string): XmlNode {
       // text node
       const end = xml.indexOf('<', i);
       const text = end < 0 ? xml.slice(i) : xml.slice(i, end);
-      if (stack.length && text.trim()) {
+      if (stack.length && (text.trim() || stack[stack.length - 1].attrs['xml:space'] === 'preserve'
+          || localName(stack[stack.length - 1].tag) === 'v')) {
         const top = stack[stack.length - 1];
         top.text = (top.text ?? '') + decodeEntities(text);
       }

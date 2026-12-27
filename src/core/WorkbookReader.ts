@@ -333,25 +333,27 @@ interface SharedStringEntry {
 
 function parseSharedStrings(xml: string): SharedStringEntry[] {
   const root = parseXml(xml);
-  return children(root, 'si').map(si => {
-    // Simple string (no rich text runs)
-    const t = child(si, 't');
-    const runs = children(si, 'r');
-    if (t && !runs.length) return { text: t.text ?? '' };
-    // Rich text — parse each run with font info
-    const richRuns: RichTextRun[] = runs.map(r => {
-      const runText = child(r, 't')?.text ?? '';
-      const rPr = child(r, 'rPr');
-      const run: RichTextRun = { text: runText };
-      if (rPr) run.font = parseFont(rPr);
-      return run;
-    });
-    const plainText = richRuns.map(r => r.text).join('');
-    // Only set richText if runs have formatting; otherwise just return plain text
-    const hasFormatting = richRuns.some(r => r.font && Object.keys(r.font).length > 0);
-    if (hasFormatting) return { text: plainText, richText: richRuns };
-    return { text: plainText };
+  return children(root, 'si').map(parseStringEntry);
+}
+
+function parseStringEntry(si: XmlNode): SharedStringEntry {
+  // Simple string (no rich text runs)
+  const t = child(si, 't');
+  const runs = children(si, 'r');
+  if (t && !runs.length) return { text: t.text ?? '' };
+  // Rich text — parse each run with font info
+  const richRuns: RichTextRun[] = runs.map(r => {
+    const runText = child(r, 't')?.text ?? '';
+    const rPr = child(r, 'rPr');
+    const run: RichTextRun = { text: runText };
+    if (rPr) run.font = parseFont(rPr);
+    return run;
   });
+  const plainText = richRuns.map(r => r.text).join('');
+  // Only set richText if runs have formatting; otherwise just return plain text
+  const hasFormatting = richRuns.some(r => r.font && Object.keys(r.font).length > 0);
+  if (hasFormatting) return { text: plainText, richText: richRuns };
+  return { text: plainText };
 }
 
 // ─── Worksheet parsing ────────────────────────────────────────────────────────
@@ -561,15 +563,28 @@ function parseSheetData(
       }
 
       if (fNode) {
+        if (fNode.attrs.ca === '1' || fNode.attrs.ca === 'true') cell.calculateCell = true;
+        if (fNode.attrs.aca === '1' || fNode.attrs.aca === 'true') cell.alwaysCalculateArray = true;
         if (fNode.attrs['t'] === 'array') {
           cell.arrayFormula = fNode.text ?? '';
+          cell.arrayFormulaRef = fNode.attrs['ref'];
         } else {
           cell.formula = fNode.text ?? '';
+          const si = fNode.attrs['si'];
+          if (fNode.attrs['t'] === 'shared' && /^[0-9]+$/.test(si) && Number(si) <= 0xffffffff) {
+            cell._sharedIdx = Number(si);
+            cell._sharedRef = fNode.attrs['ref'];
+          }
         }
       }
 
       // Formula cells can also contain a cached result; read both independently.
-      if (vNode) {
+      const inline = t === 'inlineStr' && child(cNode, 'is');
+      if (inline) {
+        const entry = parseStringEntry(inline);
+        cell.value = entry.text;
+        if (entry.richText) cell.richText = entry.richText;
+      } else if (vNode) {
         const raw = vNode.text ?? '';
         switch (t) {
           case 's': {
@@ -587,15 +602,14 @@ function parseSheetData(
             cell.value = raw === '1' || raw === 'true';
             break;
           case 'str':
-          case 'inlineStr': {
-            const is = child(cNode, 'is');
-            cell.value = is ? (child(is, 't')?.text ?? raw) : raw;
+          case 'inlineStr':
+            cell.value = raw;
             break;
-          }
           case 'e':
             cell.value = new CellError(raw as any); // typed error value
             break;
           default: {
+            if (fNode && !raw.trim()) break;
             const n = parseFloat(raw);
             cell.value = isNaN(n) ? raw : n;
             break;

@@ -147,6 +147,7 @@ export class Worksheet {
   setCell(row: number, col: number, cell: Cell): this {
     let rowMap = this.cells.get(row);
     if (!rowMap) { rowMap = new Map(); this.cells.set(row, rowMap); }
+    if (cell._sharedIdx !== undefined) this._nextSharedIdx = Math.max(this._nextSharedIdx, cell._sharedIdx + 1);
     rowMap.set(col, cell);
     return this;
   }
@@ -156,53 +157,46 @@ export class Worksheet {
     // Clear properties that take precedence during serialisation
     delete cell.formula;
     delete cell.arrayFormula;
+    delete cell.arrayFormulaRef;
+    delete cell.calculateCell;
+    delete cell.alwaysCalculateArray;
     delete cell.richText;
-    delete (cell as any)._sharedIdx;
-    delete (cell as any)._sharedRef;
-    delete (cell as any)._dynamic;
+    delete cell._sharedIdx;
+    delete cell._sharedRef;
+    delete cell._dynamic;
     cell.value = value;
     return this;
   }
 
   setFormula(row: number, col: number, formula: string): this {
-    const cell = this.getCell(row, col);
-    // Clear properties that take precedence or conflict during serialisation
-    delete cell.arrayFormula;
-    delete cell.richText;
-    delete (cell as any)._sharedIdx;
-    delete (cell as any)._sharedRef;
-    delete (cell as any)._dynamic;
-    cell.formula = formula;
+    this.setValue(row, col, null);
+    this.getCell(row, col).formula = formula;
     return this;
   }
 
   /** Set a dynamic array formula (spill formula) on a cell. The formula will spill results automatically. */
   setDynamicArrayFormula(row: number, col: number, formula: string): this {
+    this.setValue(row, col, null);
     const cell = this.getCell(row, col);
-    // Clear properties that conflict during serialisation
-    delete cell.formula;
-    delete cell.richText;
-    delete (cell as any)._sharedIdx;
-    delete (cell as any)._sharedRef;
     cell.arrayFormula = formula;
-    (cell as any)._dynamic = true;
+    cell._dynamic = true;
     return this;
   }
 
   /** Set a shared formula. The master cell defines the formula; dependent cells reference it by index. */
   setSharedFormula(masterRow: number, masterCol: number, formula: string, rangeRef: string): this {
     const si = this._nextSharedIdx++;
+    this.setFormula(masterRow, masterCol, formula);
     const master = this.getCell(masterRow, masterCol);
-    master.formula = formula;
-    (master as any)._sharedRef = rangeRef;
-    (master as any)._sharedIdx = si;
+    master._sharedRef = rangeRef;
+    master._sharedIdx = si;
     // Set dependent cells
     const { startRow, startCol, endRow, endCol } = parseRange(rangeRef);
     for (let r = startRow; r <= endRow; r++) {
       for (let c = startCol; c <= endCol; c++) {
         if (r === masterRow && c === masterCol) continue;
-        const dep = this.getCell(r, c);
-        (dep as any)._sharedIdx = si;
+        this.setValue(r, c, null);
+        this.getCell(r, c)._sharedIdx = si;
       }
     }
     return this;
@@ -1008,33 +1002,27 @@ ${legacyDrawingXml}
     const vmIdx = this._cellImageVm.get(ref);
     const vmAttr = vmIdx !== undefined ? ` vm="${vmIdx}"` : '';
 
-    // Array formula (including dynamic)
+    // Formula results use the same typed values as ordinary cells, except for strings.
+    const ca = cell.calculateCell ? ' ca="1"' : '';
+    let fml = '';
     if (cell.arrayFormula) {
-      const fml = `<f t="array" ref="${ref}">${escapeXmlContent(cell.arrayFormula)}</f>`;
-      return `<c r="${ref}"${sAttr}${vmAttr}>${fml}<v>0</v></c>`;
+      const aca = cell.alwaysCalculateArray ? ' aca="1"' : '';
+      fml = `<f t="array" ref="${escapeXml(cell.arrayFormulaRef || ref)}"${ca}${aca}>${escapeXmlContent(cell.arrayFormula)}</f>`;
+    } else if (cell._sharedIdx !== undefined) {
+      fml = cell.formula && cell._sharedRef
+        ? `<f t="shared" ref="${escapeXml(cell._sharedRef)}" si="${cell._sharedIdx}"${ca}>${escapeXmlContent(cell.formula)}</f>`
+        : `<f t="shared" si="${cell._sharedIdx}"${ca}/>`;
+    } else if (cell.formula) {
+      fml = `<f${ca}>${escapeXmlContent(cell.formula)}</f>`;
     }
 
-    // Shared formula (master or dependent)
-    if ((cell as any)._sharedIdx !== undefined) {
-      const si = (cell as any)._sharedIdx;
-      const sharedRef = (cell as any)._sharedRef;
-      if (cell.formula && sharedRef) {
-        // Master cell
-        const fml = `<f t="shared" ref="${sharedRef}" si="${si}">${escapeXmlContent(cell.formula)}</f>`;
-        return `<c r="${ref}"${sAttr}${vmAttr}>${fml}</c>`;
-      }
-      // Dependent cell
-      return `<c r="${ref}"${sAttr}${vmAttr}><f t="shared" si="${si}"/></c>`;
-    }
-
-    // Formula
-    if (cell.formula) {
-      const fml = `<f>${escapeXmlContent(cell.formula)}</f>`;
-      return `<c r="${ref}"${sAttr}${vmAttr}>${fml}</c>`;
+    if (fml && cell.value == null) return `<c r="${ref}"${sAttr}${vmAttr}>${fml}</c>`;
+    if (fml && typeof cell.value === 'string') {
+      return `<c r="${ref}" t="str"${sAttr}${vmAttr}>${fml}<v>${escapeXmlContent(cell.value)}</v></c>`;
     }
 
     // Rich text
-    if (cell.richText) {
+    if (!fml && cell.richText) {
       const si = shared.internRichText(cell.richText);
       return `<c r="${ref}" t="s"${sAttr}${vmAttr}><v>${si}</v></c>`;
     }
@@ -1047,20 +1035,20 @@ ${legacyDrawingXml}
     }
 
     if (v instanceof CellError) {
-      return `<c r="${ref}" t="e"${sAttr}${vmAttr}><v>${escapeXml(v.error)}</v></c>`;
+      return `<c r="${ref}" t="e"${sAttr}${vmAttr}>${fml}<v>${escapeXml(v.error)}</v></c>`;
     }
 
     if (typeof v === 'boolean') {
-      return `<c r="${ref}" t="b"${sAttr}${vmAttr}><v>${v ? 1 : 0}</v></c>`;
+      return `<c r="${ref}" t="b"${sAttr}${vmAttr}>${fml}<v>${v ? 1 : 0}</v></c>`;
     }
 
     if (v instanceof Date) {
       const serial = dateToSerial(v);
-      return `<c r="${ref}"${sAttr}${vmAttr}><v>${serial}</v></c>`;
+      return `<c r="${ref}"${sAttr}${vmAttr}>${fml}<v>${serial}</v></c>`;
     }
 
     if (typeof v === 'number') {
-      return `<c r="${ref}"${sAttr}${vmAttr}><v>${v}</v></c>`;
+      return `<c r="${ref}"${sAttr}${vmAttr}>${fml}<v>${v}</v></c>`;
     }
 
     const si = shared.intern(v as string);

@@ -294,7 +294,7 @@ public class Workbook
             var row = item1.Row;
             var col = item1.Col;
             var cell = item1.Cell;
-            var target = ws.GetCell(row, col);
+            var target = new Cell();
             if (cell.Value != null)
                 target.Value = cell.Value;
             if (!string.IsNullOrEmpty(cell.Formula))
@@ -315,6 +315,13 @@ public class Workbook
                 target.Hyperlink = cell.Hyperlink with
                 {
                 };
+            target.CalculateCell = cell.CalculateCell;
+            target.AlwaysCalculateArray = cell.AlwaysCalculateArray;
+            target.ArrayFormulaRef = cell.ArrayFormulaRef;
+            target._sharedIdx = cell._sharedIdx;
+            target._sharedRef = cell._sharedRef;
+            target._dynamic = cell._dynamic;
+            ws.SetCell(row, col, target);
         }
 
         // Copy merges

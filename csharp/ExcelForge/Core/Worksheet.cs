@@ -83,7 +83,7 @@ public class Worksheet
     /* Raw XML fragments for elements we don't parse */
     private List<string> PreservedXml = [];
     /* Counter for shared formula indices */
-    private int _nextSharedIdx = 0;
+    private long _nextSharedIdx = 0;
     public WorksheetOptions Options { get; set; }
     public SheetView View { get; set; }
     public FreezePane FreezePane { get; set; }
@@ -170,6 +170,8 @@ public class Worksheet
             Cells[row] = rowMap;
         }
 
+        if (cell._sharedIdx is long index)
+            _nextSharedIdx = Math.Max(_nextSharedIdx, index + 1);
         rowMap[col] = cell;
         return this;
     }
@@ -180,6 +182,9 @@ public class Worksheet
         // Clear properties that take precedence during serialisation
         cell.Formula = null;
         cell.ArrayFormula = null;
+        cell.ArrayFormulaRef = null;
+        cell.CalculateCell = false;
+        cell.AlwaysCalculateArray = false;
         cell.RichText = null;
         cell._sharedIdx = null;
         cell._sharedRef = null;
@@ -190,26 +195,16 @@ public class Worksheet
 
     public Worksheet SetFormula(int row, int col, string formula)
     {
-        var cell = GetCell(row, col);
-        // Clear properties that take precedence or conflict during serialisation
-        cell.ArrayFormula = null;
-        cell.RichText = null;
-        cell._sharedIdx = null;
-        cell._sharedRef = null;
-        cell._dynamic = false;
-        cell.Formula = formula;
+        SetValue(row, col, null);
+        GetCell(row, col).Formula = formula;
         return this;
     }
 
     /* Set a dynamic array formula (spill formula) on a cell. The formula will spill results automatically. */
     public Worksheet SetDynamicArrayFormula(int row, int col, string formula)
     {
+        SetValue(row, col, null);
         var cell = GetCell(row, col);
-        // Clear properties that conflict during serialisation
-        cell.Formula = null;
-        cell.RichText = null;
-        cell._sharedIdx = null;
-        cell._sharedRef = null;
         cell.ArrayFormula = formula;
         cell._dynamic = true;
         return this;
@@ -219,8 +214,8 @@ public class Worksheet
     public Worksheet SetSharedFormula(int masterRow, int masterCol, string formula, string rangeRef)
     {
         var si = _nextSharedIdx++;
+        SetFormula(masterRow, masterCol, formula);
         var master = GetCell(masterRow, masterCol);
-        master.Formula = formula;
         master._sharedRef = rangeRef;
         master._sharedIdx = si;
         // Set dependent cells
@@ -235,8 +230,8 @@ public class Worksheet
             {
                 if (r == masterRow && c == masterCol)
                     continue;
-                var dep = GetCell(r, c);
-                dep._sharedIdx = si;
+                SetValue(r, c, null);
+                GetCell(r, c)._sharedIdx = si;
             }
         }
 
@@ -1269,38 +1264,33 @@ public class Worksheet
         string sAttr = styleIdx != 0 ? $" s=\"{Str(styleIdx)}\"" : "";
         var vmIdx = CellImageVm.GetOptional(@ref);
         string vmAttr = vmIdx != null ? $" vm=\"{Str(vmIdx)}\"" : "";
-        // Array formula (including dynamic)
+        // Formula results use the same typed values as ordinary cells, except for strings.
+        var ca = cell.CalculateCell ? " ca=\"1\"" : "";
+        var fml = "";
         if (!string.IsNullOrEmpty(cell.ArrayFormula))
         {
-            var fml = $"<f t=\"array\" ref=\"{Str(@ref)}\">{EscapeXmlContent(cell.ArrayFormula)}</f>";
-            return $"<c r=\"{Str(@ref)}\"{Str(sAttr)}{Str(vmAttr)}>{Str(fml)}<v>0</v></c>";
+            var aca = cell.AlwaysCalculateArray ? " aca=\"1\"" : "";
+            var range = string.IsNullOrEmpty(cell.ArrayFormulaRef) ? @ref : cell.ArrayFormulaRef;
+            fml = $"<f t=\"array\" ref=\"{Helpers.EscapeXml(range)}\"{ca}{aca}>{EscapeXmlContent(cell.ArrayFormula)}</f>";
         }
-
-        // Shared formula (master or dependent)
-        if (cell._sharedIdx != null)
+        else if (cell._sharedIdx is long index)
         {
-            var si1 = cell._sharedIdx;
-            var sharedRef = cell._sharedRef;
-            if ((!string.IsNullOrEmpty(cell.Formula)) && (!string.IsNullOrEmpty(sharedRef)))
-            {
-                // Master cell
-                var fml = $"<f t=\"shared\" ref=\"{Str(sharedRef)}\" si=\"{Str(si1)}\">{EscapeXmlContent(cell.Formula)}</f>";
-                return $"<c r=\"{Str(@ref)}\"{Str(sAttr)}{Str(vmAttr)}>{Str(fml)}</c>";
-            }
-
-            // Dependent cell
-            return $"<c r=\"{Str(@ref)}\"{Str(sAttr)}{Str(vmAttr)}><f t=\"shared\" si=\"{Str(si1)}\"/></c>";
+            fml = !string.IsNullOrEmpty(cell.Formula) && !string.IsNullOrEmpty(cell._sharedRef)
+                ? $"<f t=\"shared\" ref=\"{Helpers.EscapeXml(cell._sharedRef)}\" si=\"{Str(index)}\"{ca}>{EscapeXmlContent(cell.Formula)}</f>"
+                : $"<f t=\"shared\" si=\"{Str(index)}\"{ca}/>";
         }
-
-        // Formula
-        if (!string.IsNullOrEmpty(cell.Formula))
+        else if (!string.IsNullOrEmpty(cell.Formula))
         {
-            var fml = $"<f>{EscapeXmlContent(cell.Formula)}</f>";
-            return $"<c r=\"{Str(@ref)}\"{Str(sAttr)}{Str(vmAttr)}>{Str(fml)}</c>";
+            fml = $"<f{ca}>{EscapeXmlContent(cell.Formula)}</f>";
         }
+
+        if (fml.Length > 0 && cell.Value == null)
+            return $"<c r=\"{@ref}\"{sAttr}{vmAttr}>{fml}</c>";
+        if (fml.Length > 0 && cell.Value is CellValue.Text(var text))
+            return $"<c r=\"{@ref}\" t=\"str\"{sAttr}{vmAttr}>{fml}<v>{EscapeXmlContent(text)}</v></c>";
 
         // Rich text
-        if (cell.RichText != null)
+        if (fml.Length == 0 && cell.RichText != null)
         {
             var si2 = shared.InternRichText(cell.RichText);
             return $"<c r=\"{Str(@ref)}\" t=\"s\"{Str(sAttr)}{Str(vmAttr)}><v>{Str(si2)}</v></c>";
@@ -1317,23 +1307,23 @@ public class Worksheet
 
         if (v is CellValue.Error(var error))
         {
-            return $"<c r=\"{Str(@ref)}\" t=\"e\"{Str(sAttr)}{Str(vmAttr)}><v>{Helpers.EscapeXml(error.Error)}</v></c>";
+            return $"<c r=\"{Str(@ref)}\" t=\"e\"{Str(sAttr)}{Str(vmAttr)}>{fml}<v>{Helpers.EscapeXml(error.Error)}</v></c>";
         }
 
         if (v is CellValue.Boolean(var flag))
         {
-            return $"<c r=\"{Str(@ref)}\" t=\"b\"{Str(sAttr)}{Str(vmAttr)}><v>{Str(flag ? 1 : 0)}</v></c>";
+            return $"<c r=\"{Str(@ref)}\" t=\"b\"{Str(sAttr)}{Str(vmAttr)}>{fml}<v>{Str(flag ? 1 : 0)}</v></c>";
         }
 
         if (v is CellValue.Date(var date))
         {
             var serial = Helpers.DateToSerial(date);
-            return $"<c r=\"{Str(@ref)}\"{Str(sAttr)}{Str(vmAttr)}><v>{Str(serial)}</v></c>";
+            return $"<c r=\"{Str(@ref)}\"{Str(sAttr)}{Str(vmAttr)}>{fml}<v>{Str(serial)}</v></c>";
         }
 
         if (v is CellValue.Number)
         {
-            return $"<c r=\"{Str(@ref)}\"{Str(sAttr)}{Str(vmAttr)}><v>{Str(v)}</v></c>";
+            return $"<c r=\"{Str(@ref)}\"{Str(sAttr)}{Str(vmAttr)}>{fml}<v>{Str(v)}</v></c>";
         }
 
         var si = shared.Intern(Str(v));

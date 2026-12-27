@@ -20,6 +20,7 @@ internal static class Parity
         ws.AddDataValidation("B2:B4", new DataValidation { Type = "decimal", Operator = "greaterThan", Formula1 = "0" });
         ws.AddChart(new Chart { Type = "column", Title = "Preise", Series = [new() { Values = "Sales!$B$2:$B$4", Categories = "Sales!$A$2:$A$4" }], From = new() { Row = 1, Col = 4 }, To = new() { Row = 16, Col = 12 } });
         wb.AddSheet("Details").WriteRow(1, 1, [true, false, timestamp, 1e-7]).MergeByRef("A2:C2");
+        File.WriteAllBytes(dir + "cs-formula-roundtrip.xlsx", await FormulaCachedValues.Run());
         var data = Enumerable.Range(0, 140000).Select(i => (byte)(i * 13 + (i >> 5))).ToArray();
         foreach (var level in new[] { 0, 1, 6, 9 })
         {
@@ -72,6 +73,10 @@ internal static class Parity
         fixture.OutputTimestamp = timestamp;
         fixture.GetSheetByIndex(0).SetValue(999, 1, "changed").MarkDirty();
         await fixture.WriteFile(dir + "cs-fixture.xlsx");
+        var formulas = await Workbook.FromFile("src/test/Book 3.xlsx");
+        formulas.OutputTimestamp = timestamp;
+        formulas.GetSheetByIndex(0).MarkDirty();
+        await formulas.WriteFile(dir + "cs-formulas.xlsx");
         var original = File.ReadAllBytes(dir + "cs-level6.xlsx");
         var copy = await Workbook.FromBytes(original);
         copy.OutputTimestamp = timestamp;

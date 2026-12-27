@@ -147,12 +147,18 @@ export interface Cell {
   value?:       CellValue;
   formula?:     string;        // e.g. "SUM(A1:A10)"
   arrayFormula?: string;       // array formula
+  arrayFormulaRef?: string;
+  calculateCell?: boolean;
+  alwaysCalculateArray?: boolean;
   richText?:    RichTextRun[];
   style?:       CellStyle;
   comment?:     Comment;
   hyperlink?:   Hyperlink;
   /** Data validation rule on this cell */
   validation?:  DataValidation;
+  _sharedIdx?: number;
+  _sharedRef?: string;
+  _dynamic?: boolean;
 }
 
 // ─── Comment ──────────────────────────────────────────────────────────────────
