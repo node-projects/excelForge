@@ -1,6 +1,9 @@
 # ExcelForge 📊
 
-[![npm version](https://badge.fury.io/js/%40node-projects%2Fexcelforge.svg)](https://badge.fury.io/js/%40node-projects%2Fexcelforge)
+[![npm version](https://img.shields.io/npm/v/@node-projects/excelforge?logo=npm)](https://www.npmjs.com/package/@node-projects/excelforge)
+[![NuGet version](https://img.shields.io/nuget/v/ExcelForge?logo=nuget)](https://www.nuget.org/packages/ExcelForge/)
+[![ExcelForge parity](https://github.com/node-projects/excelForge/actions/workflows/parity.yml/badge.svg?branch=master)](https://github.com/node-projects/excelForge/actions/workflows/parity.yml)
+[![Publish release packages](https://github.com/node-projects/excelForge/actions/workflows/release.yml/badge.svg?event=release)](https://github.com/node-projects/excelForge/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ExcelForge reads and writes Excel `.xlsx` and `.xlsm` files in **TypeScript and C#**. Both libraries have zero external runtime dependencies. The TypeScript version runs in browsers, Node.js, Deno, Bun and edge runtimes.
