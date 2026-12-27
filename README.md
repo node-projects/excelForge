@@ -3,7 +3,9 @@
 [![npm version](https://badge.fury.io/js/%40node-projects%2Fexcelforge.svg)](https://badge.fury.io/js/%40node-projects%2Fexcelforge)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A **complete TypeScript library** for reading and writing Excel `.xlsx` and `.xlsm` (macro-enabled) files with **zero external dependencies**. Works in browsers, Node.js, Deno, Bun, and edge runtimes.
+ExcelForge reads and writes Excel `.xlsx` and `.xlsm` files in **TypeScript and C#**. Both libraries have zero external runtime dependencies. The TypeScript version runs in browsers, Node.js, Deno, Bun and edge runtimes.
+
+See the [C# guide](csharp/README.md) for .NET 10 setup, examples and byte comparisons between the two implementations.
 
 ExcelForge gives you the full power of the OOXML spec — including real DEFLATE compression, round-trip editing of existing files, and rich property support.
 

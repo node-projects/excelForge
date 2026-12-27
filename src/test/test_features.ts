@@ -20,7 +20,7 @@ async function validate(file: string, label: string): Promise<boolean> {
   // OpenXML validator
   try {
     const out = execSync(`dotnet run validator.cs ${file}`, { encoding: 'utf-8', timeout: 30000, stdio: ['pipe', 'pipe', 'pipe'] }).trim();
-    if (out !== '[]') {
+    if (out.split('\n').at(-1) !== '[]') {
       console.log(`  ${FAIL} OpenXML validation failed: ${out.slice(0, 200)}`);
       ok = false;
     } else {
@@ -1643,9 +1643,9 @@ async function test_htmlEnhanced() {
   wf('./output/69_html_enhanced_manual.html', html, 'utf-8');
 
   const hasRichText = html.includes('<span') && html.includes('font-weight:bold');
-  const hasShape = html.includes('class="shapes"');
-  const hasWordArt = html.includes('class="wordart"');
-  const hasMath = html.includes('class="math-equations"');
+  const hasShape = html.includes('class="xl-shapes"');
+  const hasWordArt = html.includes('class="xl-wordarts"');
+  const hasMath = html.includes('class="xl-math-equations"');
   const hasImage = html.includes('class="xl-images"');
   console.log(`  ${hasRichText ? OK : FAIL} Rich text in HTML: ${hasRichText}`);
   console.log(`  ${hasShape ? OK : FAIL} Shapes in HTML: ${hasShape}`);
@@ -2605,7 +2605,7 @@ async function main() {
   //@ts-ignore
   const { readdirSync, writeFileSync: wfs } = await import('fs');
   const { workbookToHtml: wbHtml2 } = await import('../features/HtmlModule.js');
-  const xlsxFiles = (readdirSync('./output') as string[]).filter((f: string) => f.endsWith('.xlsx'));
+  const xlsxFiles = (readdirSync('./output') as string[]).filter((f: string) => f.endsWith('.xlsx') && !f.endsWith('_encrypted.xlsx'));
   let htmlCount = 0;
   for (const file of xlsxFiles) {
     try {

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ExcelForge/ExcelForge.csproj" />
+  <Project Path="Test/Test.csproj" />
+</Solution>

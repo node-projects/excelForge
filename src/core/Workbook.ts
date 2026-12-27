@@ -52,6 +52,9 @@ export class Workbook {
    */
   compressionLevel: number = 6;
 
+  /** Pin document timestamps for reproducible builds. Existing creation dates are preserved. */
+  outputTimestamp?: Date;
+
   // ─── Extended / custom properties ─────────────────────────────────────────
 
   /** Core document properties (dc/cp namespace — docProps/core.xml) */
@@ -491,7 +494,11 @@ export class Workbook {
     // ── Core properties ────────────────────────────────────────────────────
     entries.push({
       name: 'docProps/core.xml',
-      data: strToBytes(buildCoreXml({ ...rr.core, ...this.coreProperties, modified: new Date() })),
+      data: strToBytes(buildCoreXml({
+        ...rr.core, ...this.coreProperties,
+        created: this.coreProperties.created ?? rr.core.created ?? this.outputTimestamp,
+        modified: this.outputTimestamp ?? new Date(),
+      })),
     });
 
     // ── Extended properties ────────────────────────────────────────────────
@@ -1249,7 +1256,7 @@ ${(qt.columns ?? []).map((c, ci) => `<queryTableField id="${ci + 1}" name="${esc
       });
     }
 
-    const cp = { ...this.coreProperties, created: this.coreProperties.created ?? new Date(), modified: new Date() };
+    const cp = { ...this.coreProperties, created: this.coreProperties.created ?? this.outputTimestamp ?? new Date(), modified: this.outputTimestamp ?? new Date() };
     if (!cp.creator && this.properties.author) cp.creator = this.properties.author;
     entries.push({ name: 'docProps/core.xml', data: strToBytes(buildCoreXml(cp)) });
 

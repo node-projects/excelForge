@@ -93,7 +93,8 @@ const TEST_FILES: TestFile[] = [
   { path: 'src/test/Book 3.xlsx',                                    name: 'Book 3',           expectedOriginalErrors: 0 },
   { path: 'src/test/IC-Gantt-Chart-Template.xlsx',                   name: 'Gantt Chart',      expectedOriginalErrors: 0 },
   { path: 'src/test/IC-Invoice-Tracking-Template.xlsx',              name: 'Invoice Tracking', expectedOriginalErrors: 0 },
-  { path: 'src/test/IC-School-Assignments-Tracking-Template.xlsx',   name: 'School Tracking',  expectedOriginalErrors: 6 },
+  // Original workbook has one invalid defaultImageDpi and six zero worksheet DPI values.
+  { path: 'src/test/IC-School-Assignments-Tracking-Template.xlsx',   name: 'School Tracking',  expectedOriginalErrors: 7 },
 ];
 
 async function runRoundtripTest(tf: TestFile): Promise<void> {
@@ -121,6 +122,7 @@ async function runRoundtripTest(tf: TestFile): Promise<void> {
   await writeFile(cleanPath, cleanBytes);
 
   const cleanErrors = countOpenXmlErrors(cleanPath);
+  if (cleanErrors < 0) throw new Error('OpenXML validation failed to run');
   if (cleanErrors > tf.expectedOriginalErrors) {
     throw new Error(`Clean round-trip introduced errors: ${cleanErrors} (original had ${tf.expectedOriginalErrors})`);
   }
@@ -137,6 +139,7 @@ async function runRoundtripTest(tf: TestFile): Promise<void> {
   await writeFile(dirtyPath, dirtyBytes);
 
   const dirtyErrors = countOpenXmlErrors(dirtyPath);
+  if (dirtyErrors < 0) throw new Error('OpenXML validation failed to run');
   if (dirtyErrors > tf.expectedOriginalErrors) {
     throw new Error(`Dirty round-trip introduced errors: ${dirtyErrors} (original had ${tf.expectedOriginalErrors})`);
   }

@@ -8,3 +8,5 @@ src/
 tsconfig.json
 *.cs
 *.tgz
+csharp/
+AGENTS.md

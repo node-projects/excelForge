@@ -852,8 +852,9 @@ export class Worksheet {
     const sparklineXml = this._sparklineXml();
     const customIconExtXml = this._customIconExtXml();
     const slicerExtXml = this.slicerRId
-      ? `<extLst><ext uri="{A8765BA9-456A-4dab-B4F3-ACF838C121DE}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:slicerList><x14:slicer r:id="${this.slicerRId}"/></x14:slicerList></ext></extLst>`
+      ? `<ext uri="{A8765BA9-456A-4dab-B4F3-ACF838C121DE}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:slicerList><x14:slicer r:id="${this.slicerRId}"/></x14:slicerList></ext>`
       : '';
+    const extensions = sparklineXml + customIconExtXml + slicerExtXml;
     const ignoredErrorsXml = this._ignoredErrorsXml();
     const protectionXml = this._protectionXml();
     const pageSetupXml  = this._pageSetupXml();
@@ -890,11 +891,9 @@ ${drawingXml}
 ${legacyDrawingXml}
 ${oleObjectsXml}
 ${controlsXml}
-${sparklineXml}
-${customIconExtXml}
 ${tablePartsXml}
-${slicerExtXml}
 ${this.preservedXml.join('\n')}
+${extensions ? `<extLst>${extensions}</extLst>` : ''}
 </worksheet>`;
   }
 
@@ -1264,6 +1263,10 @@ ${legacyDrawingXml}
     if (!this.sparklines.length) return '';
     const colorEl = (name: string, c?: string) => {
       if (!c) return '';
+      if (c.startsWith('theme:')) {
+        const [theme, tint] = c.slice(6).split(':tint:');
+        return `<x14:${name} theme="${theme}"${tint ? ` tint="${tint}"` : ''}/>`;
+      }
       // Normalize to 8-digit AARRGGBB; strip leading '#' if present
       const rgb = c.startsWith('#') ? 'FF' + c.slice(1) : c;
       return `<x14:${name} rgb="${rgb}"/>`;
@@ -1284,12 +1287,12 @@ ${legacyDrawingXml}
       ].filter(Boolean).join(' ');
       const colors = [
         colorEl('colorSeries',  s.color),
-        colorEl('colorHigh',    s.highColor),
-        colorEl('colorLow',     s.lowColor),
-        colorEl('colorFirst',   s.firstColor),
-        colorEl('colorLast',    s.lastColor),
         colorEl('colorNegative',s.negativeColor),
         colorEl('colorMarkers', s.markersColor),
+        colorEl('colorFirst',   s.firstColor),
+        colorEl('colorLast',    s.lastColor),
+        colorEl('colorHigh',    s.highColor),
+        colorEl('colorLow',     s.lowColor),
       ].join('');
       // xm:f requires a fully-qualified sheet reference
       const dataRef = s.dataRange.includes('!') ? s.dataRange : `${this.name}!${s.dataRange}`;
@@ -1297,7 +1300,7 @@ ${legacyDrawingXml}
       return `<x14:sparklineGroup ${attrs}>${colors}${sparkline}</x14:sparklineGroup>`;
     });
     const inner = `<x14:sparklineGroups xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">${groups.join('')}</x14:sparklineGroups>`;
-    return `<extLst><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">${inner}</ext></extLst>`;
+    return `<ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">${inner}</ext>`;
   }
 
   private _customIconExtXml(): string {
@@ -1311,22 +1314,17 @@ ${legacyDrawingXml}
       const is = cf.iconSet as CFCustomIconSet;
       const cfvos = is.cfvo.map(v => `<x14:cfvo type="${v.type}"${v.val ? ` val="${v.val}"` : ''}/>`).join('');
       const icons = is.custom!.map(ci => `<x14:cfIcon iconSet="${ci.iconSet}" iconId="${ci.iconId}"/>`).join('');
-      return `<x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:cfRule type="iconSet" id="{${this._uuid()}}"><x14:iconSet iconSet="${is.iconSet}" custom="1"${is.showValue===false?' showValue="0"':''}${is.reverse?' reverse="1"':''}>${cfvos}${icons}</x14:iconSet></x14:cfRule><xm:sqref>${cf.sqref}</xm:sqref></x14:conditionalFormatting>`;
+      return `<x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:cfRule type="iconSet" id="{${this._uuid(i)}}"><x14:iconSet iconSet="${is.iconSet}" custom="1"${is.showValue===false?' showValue="0"':''}${is.reverse?' reverse="1"':''}>${cfvos}${icons}</x14:iconSet></x14:cfRule><xm:sqref>${cf.sqref}</xm:sqref></x14:conditionalFormatting>`;
     }).join('');
 
-    return `<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">${rules}</ext></extLst>`;
+    return `<ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">${rules}</ext>`;
   }
 
-  private _uuid(): string {
-    const h = '0123456789ABCDEF';
-    let u = '';
-    for (let i = 0; i < 36; i++) {
-      if (i === 8 || i === 13 || i === 18 || i === 23) u += '-';
-      else if (i === 14) u += '4';
-      else if (i === 19) u += h[(Math.random() * 4 | 0) + 8];
-      else u += h[Math.random() * 16 | 0];
-    }
-    return u;
+  // Stable, workbook-local rule IDs, unique by sheet and rule position.
+  private _uuid(index: number): string {
+    const sheet = this.sheetIndex.toString(16).toUpperCase().padStart(8, '0');
+    const rule = (index + 1).toString(16).toUpperCase().padStart(12, '0');
+    return `${sheet}-0000-4000-8000-${rule}`;
   }
 
   private _autoFilterXml(): string {

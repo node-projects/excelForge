@@ -1370,44 +1370,37 @@ function parseSparklineExtensions(extLst: XmlNode, ws: Worksheet): void {
           if (colorSeries) {
             const rgb = colorSeries.attrs['rgb'];
             if (rgb) sp.color = '#' + rgb.slice(2);
-            const theme = colorSeries.attrs['theme'];
-            if (theme) sp.color = 'theme:' + theme;
+            if (colorSeries.attrs['theme']) sp.color = parseOoxmlColor(colorSeries);
           }
           if (colorHigh) {
             const rgb = colorHigh.attrs['rgb'];
             if (rgb) sp.highColor = '#' + rgb.slice(2);
-            const theme = colorHigh.attrs['theme'];
-            if (theme) sp.highColor = 'theme:' + theme;
+            if (colorHigh.attrs['theme']) sp.highColor = parseOoxmlColor(colorHigh);
           }
           if (colorLow) {
             const rgb = colorLow.attrs['rgb'];
             if (rgb) sp.lowColor = '#' + rgb.slice(2);
-            const theme = colorLow.attrs['theme'];
-            if (theme) sp.lowColor = 'theme:' + theme;
+            if (colorLow.attrs['theme']) sp.lowColor = parseOoxmlColor(colorLow);
           }
           if (colorFirst) {
             const rgb = colorFirst.attrs['rgb'];
             if (rgb) sp.firstColor = '#' + rgb.slice(2);
-            const theme = colorFirst.attrs['theme'];
-            if (theme) sp.firstColor = 'theme:' + theme;
+            if (colorFirst.attrs['theme']) sp.firstColor = parseOoxmlColor(colorFirst);
           }
           if (colorLast) {
             const rgb = colorLast.attrs['rgb'];
             if (rgb) sp.lastColor = '#' + rgb.slice(2);
-            const theme = colorLast.attrs['theme'];
-            if (theme) sp.lastColor = 'theme:' + theme;
+            if (colorLast.attrs['theme']) sp.lastColor = parseOoxmlColor(colorLast);
           }
           if (colorNegative) {
             const rgb = colorNegative.attrs['rgb'];
             if (rgb) sp.negativeColor = '#' + rgb.slice(2);
-            const theme = colorNegative.attrs['theme'];
-            if (theme) sp.negativeColor = 'theme:' + theme;
+            if (colorNegative.attrs['theme']) sp.negativeColor = parseOoxmlColor(colorNegative);
           }
           if (colorMarkers) {
             const rgb = colorMarkers.attrs['rgb'];
             if (rgb) sp.markersColor = '#' + rgb.slice(2);
-            const theme = colorMarkers.attrs['theme'];
-            if (theme) sp.markersColor = 'theme:' + theme;
+            if (colorMarkers.attrs['theme']) sp.markersColor = parseOoxmlColor(colorMarkers);
           }
 
           // Assign flags

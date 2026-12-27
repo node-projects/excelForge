@@ -2557,7 +2557,7 @@ async function runAll() {
   // @ts-ignore
   const { readdirSync, writeFileSync } = await import('fs');
   const { workbookToHtml } = await import('../features/HtmlModule.js');
-  const xlsxFiles = (readdirSync('./output') as string[]).filter((f: string) => f.endsWith('.xlsx'));
+  const xlsxFiles = (readdirSync('./output') as string[]).filter((f: string) => f.endsWith('.xlsx') && !f.endsWith('_encrypted.xlsx'));
   let htmlOk = 0;
   for (const file of xlsxFiles) {
     try {
